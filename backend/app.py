@@ -3,7 +3,6 @@ import re
 from io import BytesIO
 from datetime import datetime, timedelta, date
 from functools import wraps
-
 from flask import Flask, request, jsonify, session, url_for, make_response
 from flask_cors import CORS
 from flask_session import Session
@@ -13,16 +12,13 @@ from dotenv import load_dotenv
 import mysql.connector
 from mysql.connector import Error
 import razorpay
-
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, HRFlowable
 from reportlab.lib.styles import getSampleStyleSheet
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
-
 from otp import genotp
 from cmail import send_mail
 from stoken import endata, dndata
-
 load_dotenv()
 
 BASE = os.path.dirname(os.path.abspath(__file__))
@@ -52,10 +48,6 @@ os.makedirs(app.config["SESSION_FILE_DIR"], exist_ok=True)
 Session(app)
 CORS(app, supports_credentials=True, origins=[os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")])
 bcrypt = Bcrypt(app)
-
-
-# ==================== HELPERS ====================
-
 def get_db():
     return mysql.connector.connect(
         host=os.getenv("DB_HOST", "localhost"),
@@ -65,19 +57,15 @@ def get_db():
         autocommit=False,
     )
 
-
 def ok(message, code=200, **extra):
     return jsonify({"status": "success", "message": message, **extra}), code
-
-
+    
 def fail(code, message):
     return jsonify({"status": "failed", "message": message}), code
 
-
 def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
-
-
+    
 def save_image(file_storage):
     if not file_storage or not file_storage.filename:
         return None
@@ -85,20 +73,17 @@ def save_image(file_storage):
         raise ValueError("Uploaded file must be an image")
     if not allowed_file(file_storage.filename):
         raise ValueError("Allowed image types: png, jpg, jpeg, gif, jfif, webp")
-
     safe = secure_filename(file_storage.filename)
     ext = os.path.splitext(safe)[1].lower()
     filename = f"{genotp()}_{int(datetime.now().timestamp())}{ext}"
     file_storage.save(os.path.join(app.config["UPLOAD_FOLDER"], filename))
     return filename
 
-
 def delete_image(filename):
     if filename:
         path = os.path.join(app.config["UPLOAD_FOLDER"], filename)
         if os.path.exists(path):
             os.remove(path)
-
 
 def serialize_row(row):
     if not row:
@@ -119,7 +104,6 @@ def serialize_row(row):
         )
     return out
 
-
 def login_required(fn):
     @wraps(fn)
     def wrapped(*args, **kwargs):
@@ -127,7 +111,6 @@ def login_required(fn):
             return fail(401, "Please login first")
         return fn(*args, **kwargs)
     return wrapped
-
 
 def check_event_access(cur, event_id):
     cur.execute("SELECT * FROM events WHERE id=%s", (event_id,))
@@ -138,13 +121,9 @@ def check_event_access(cur, event_id):
         return None
     return ev
 
-
 @app.get("/")
 def health():
     return ok("Event Planning & Management API is running")
-
-
-# ==================== AUTH ROUTES ====================
 
 @app.post("/auth/register")
 def register():
@@ -154,10 +133,8 @@ def register():
     password = (data.get("password") or "").strip()
     phone = (data.get("phone") or "").strip()
     role = data.get("role") if data.get("role") in ("user", "planner") else "user"
-
     if not name or not EMAIL_RE.match(email) or len(password) < 6:
         return fail(400, "Name, valid email, and password (min 6 chars) are required")
-
     db = cur = None
     try:
         db = get_db()
@@ -166,7 +143,6 @@ def register():
         existing = cur.fetchone()
         if existing and existing["account_status"] == "active":
             return fail(409, "Account already exists, please login")
-
         otp = genotp()
         expiry = datetime.now() + timedelta(minutes=15)
         hashed = bcrypt.generate_password_hash(password).decode("utf-8")
@@ -328,7 +304,6 @@ def reset_password():
             db.close()
 
 
-# ==================== EVENT MANAGEMENT (CRUD + IMAGE UPLOAD) ====================
 
 @app.get("/events")
 def get_events():
@@ -621,7 +596,7 @@ def upload_image():
     }), 200            
 
 
-# ==================== VENDORS / SERVICES ====================
+
 
 @app.post("/events/<int:event_id>/vendors")
 @login_required
@@ -677,7 +652,7 @@ def delete_vendor(vendor_id):
             db.close()
 
 
-# ==================== PLANNING TASKS / CHECKLIST ====================
+
 
 @app.post("/events/<int:event_id>/tasks")
 @login_required
@@ -722,9 +697,6 @@ def toggle_task(task_id):
             cur.close()
         if db:
             db.close()
-
-
-# ==================== GUEST LIST & RSVP ====================
 
 @app.post("/events/<int:event_id>/guests")
 @login_required
@@ -775,9 +747,6 @@ def update_guest_rsvp(guest_id):
             cur.close()
         if db:
             db.close()
-
-
-# ==================== RAZORPAY PAYMENTS & PDF INVOICE ====================
 
 @app.post("/payment/create-order")
 @login_required
